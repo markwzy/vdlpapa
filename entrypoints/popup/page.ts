@@ -2,6 +2,7 @@ export type Video = {
   url: string
   name: string
   size: number
+  preview?: string
   width: number
   height: number
   duration: number
@@ -11,7 +12,7 @@ type Task = { name: string; done: number; size: number; status: string; controll
 export type Command = 'scan' | 'start' | 'cancel' | 'status'
 
 // 浏览器只序列化此函数本身。请求必须留在网页主环境，才能使用当前页面的视频流服务。
-export function runInPage(command: Command, input: string) {
+export async function runInPage(command: Command, input: string) {
   if (location.origin !== 'https://web.telegram.org' || !location.pathname.startsWith('/k/')) {
     throw Error('请打开 Telegram Web K')
   }
@@ -29,6 +30,33 @@ export function runInPage(command: Command, input: string) {
     const name = String(meta.fileName || 'Telegram').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/\.mp4$/i, '').slice(0,120) + '.mp4'
     return { url: url.href, name, size, width: video?.videoWidth || 0, height: video?.videoHeight || 0,
       duration: video && Number.isFinite(video.duration) ? video.duration : 0 }
+  }
+
+  // 只截取已解码的画面或本地封面，不拖动播放器，也不为预览请求视频分块。
+  async function capture(el: HTMLVideoElement) {
+    try {
+      let source: HTMLVideoElement | HTMLImageElement = el
+      if (el.readyState < 2 || !el.videoWidth) {
+        if (!/^(blob:|data:image\/)/.test(el.poster)) return
+        source = new Image()
+        source.src = el.poster
+        await source.decode()
+      }
+      const width = source instanceof HTMLVideoElement ? source.videoWidth : source.naturalWidth
+      const height = source instanceof HTMLVideoElement ? source.videoHeight : source.naturalHeight
+      if (!width || !height) return
+      const scale = Math.min(384 / width, 256 / height, 1)
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(width * scale))
+      canvas.height = Math.max(1, Math.round(height * scale))
+      const ctx = canvas.getContext('2d')
+      if (!ctx) return
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height)
+      return canvas.toDataURL('image/jpeg', 0.8)
+    } catch {
+      // 封面失效或画布受跨域限制时，保留视频信息和下载入口。
+      return
+    }
   }
 
   async function download(video: Video, task: Task) {
@@ -67,15 +95,23 @@ export function runInPage(command: Command, input: string) {
   let error = ''
   try {
     if (command === 'scan' || command === 'start') {
+      const previews: Promise<void>[] = []
       for (const el of Array.from(document.querySelectorAll('video')).sort((a,b) => Number(a.paused)-Number(b.paused))) {
-        for (const src of [el.currentSrc, el.src, ...Array.from(el.querySelectorAll('source'), s => s.src)]) {
+        for (const src of new Set([el.currentSrc, el.src, ...Array.from(el.querySelectorAll('source'), s => s.src)])) {
           if (!src.includes('stream/')) continue
           try {
             const item = parse(src, src === el.currentSrc ? el : undefined)
-            if (!videos.get(item.url)?.width) videos.set(item.url, item)
+            const previous = videos.get(item.url)
+            if (previous && (previous.width || !item.width)) continue
+            videos.set(item.url, item)
+            // 同一播放器可能列出多个来源，不能把当前帧套用到其他地址。
+            if (command === 'scan' && src === (el.currentSrc || el.src)) {
+              previews.push(capture(el).then(image => { item.preview = image }))
+            }
           } catch { /* 页面还可能包含音频和非视频流，不能让它们中断扫描。 */ }
         }
       }
+      await Promise.all(previews)
       if (input) {
         const item = parse(input)
         const video = videos.get(item.url) ?? item

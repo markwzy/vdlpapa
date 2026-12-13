@@ -10,7 +10,7 @@ const resolution = (v: Video) => v.width ? v.width + ' × ' + v.height : '分辨
 function Popup() {
   const [videos, list] = useState<Video[]>([])
   const [index, select] = useState(0)
-  const [task, update] = useState<ReturnType<typeof runInPage>['task']>()
+  const [task, update] = useState<Awaited<ReturnType<typeof runInPage>>['task']>()
   const [error, report] = useState('')
   const [ready, enable] = useState(false)
   const [input, edit] = useState('')
@@ -55,18 +55,23 @@ function Popup() {
     </header>
     {error && <p role="alert" className="text-amber-800">{error}</p>}
     {!ready ? <a className="block rounded-xl bg-sky-600 p-3 text-center font-semibold text-white" href="https://web.telegram.org/k/" target="_blank" rel="noreferrer">打开 Telegram Web K</a> : <>
-      <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        {videos.length > 1 && <select aria-label="选择视频" className="w-full rounded-lg bg-slate-100 p-2" value={index} onChange={e => select(+e.target.value)}>
-          {videos.map((v,i) => <option key={v.url} value={i}>{resolution(v)} · {v.name} · {size(v.size)}</option>)}
-        </select>}
-        {video ? <>
-          <h2 className="break-all font-semibold">{video.name}</h2>
-          <div className="text-xl font-bold">{resolution(video)}
-            <span className="ml-2 text-xs font-normal text-slate-500">{video.width ? video.width === video.height ? '方形' : video.width > video.height ? '横屏' : '竖屏' : ''}</span>
-          </div>
-          <p className="text-xs text-slate-500">MP4　·　{size(video.size)}　·　{video.duration ? Math.floor(video.duration/60) + ':' + String(Math.floor(video.duration%60)).padStart(2,'0') : '时长未知'}</p>
-        </> : <p>未识别到 MP4 视频。请播放视频后重新扫描，或手动输入地址。</p>}
-      </section>
+      {video ? <section aria-label="选择视频" className="max-h-72 space-y-2 overflow-y-auto">
+        {videos.map((v,i) => <button key={v.url} aria-pressed={i === index} onClick={() => select(i)}
+          className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left hover:border-sky-400 aria-pressed:border-sky-500 aria-pressed:bg-sky-50">
+          <span className="relative flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-900 text-xs text-slate-300">
+            {v.preview ? <img alt={v.name + ' 预览'} src={v.preview} className="size-full object-contain"/> : '暂无画面'}
+            {v.duration > 0 && <span className="absolute right-1 bottom-1 rounded bg-black/75 px-1 text-white">
+              {Math.floor(v.duration/60)}:{String(Math.floor(v.duration%60)).padStart(2,'0')}
+            </span>}
+          </span>
+          <span className="min-w-0 space-y-1">
+            <span className="block truncate font-semibold" title={v.name}>{v.name}</span>
+            <span className="block text-xs text-slate-600">{resolution(v)} {v.width ? v.width === v.height ? '方形' : v.width > v.height ? '横屏' : '竖屏' : ''}</span>
+            <span className="block text-xs text-slate-500">MP4 · {size(v.size)}</span>
+          </span>
+        </button>)}
+      </section> : <p>未识别到 MP4 视频。请播放视频后重新扫描，或手动输入地址。</p>}
+      {video && !video.preview && <p className="text-xs text-slate-500">请在网页播放该视频，再点击右上角重新扫描获取画面。</p>}
       {!busy && <details><summary className="text-sky-700">手动输入 stream 地址</summary>
         <form className="mt-2 flex gap-2" onSubmit={e => {e.preventDefault(); void send('scan', input.trim())}}>
           <input className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white p-2" placeholder="stream/%7B…" value={input} onChange={e => edit(e.target.value)}/>
