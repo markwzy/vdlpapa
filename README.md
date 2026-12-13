@@ -35,4 +35,6 @@ git push origin v0.1.0
 
 推送 `v主版本.次版本.修订号` 格式的标签后，GitHub Actions 会检查类型，用标签中的版本号生成 Chrome 扩展包，并核对清单版本。仓库里的版本号保持不变。
 
-在 GitHub 的 Actions → 打包 Chrome 扩展 → 对应运行记录 → Artifacts 下载产物。解开外层压缩包后可得到 `vdlpapa-0.1.0-chrome.zip`。本流程不会自动发布 GitHub Release。
+在 GitHub 的 Actions → 打包 Chrome 扩展 → 对应运行记录 → Artifacts 下载产物。解开外层压缩包后可得到 `vdlpapa-0.1.0-chrome.zip`。工作流也会将扩展包公开发布到 [Releases](https://github.com/markwzy/vdlpapa/releases)，可直接下载。
+
+如需补打已有版本，在 Actions → 打包 Chrome 扩展 → Run workflow 中选择 main，输入已有标签（例如 `v0.1.0`）。工作流会检出该标签对应的代码。

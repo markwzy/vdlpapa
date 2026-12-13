@@ -1,19 +1,32 @@
 name: 打包 Chrome 扩展
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已存在的版本标签，例如 v0.1.0
+        required: true
+        type: string
   push:
     tags:
-      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
+      - name: 校验版本标签
+        run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
+
+      # 补打时只读取指定标签，防止把主分支的新代码混入旧版本。
       - uses: actions/checkout@v4
         with:
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
       - uses: actions/setup-node@v4
@@ -27,7 +40,7 @@ jobs:
       - name: 按标签版本打包
         run: |
           # 仅修改构建环境中的版本，让扩展清单和压缩包文件名使用同一个版本号。
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           npm pkg set version="$version"
           npm run zip
           archive="vdlpapa-$version-chrome.zip"
@@ -36,7 +49,18 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: vdlpapa-${{ github.ref_name }}-chrome
+          name: vdlpapa-${{ env.TAG }}-chrome
           path: .output/${{ env.archive }}
           if-no-files-found: error
           compression-level: 0
+
+      - name: 公开发布扩展包
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 补打已有发布时保留发布说明，避免覆盖已经公开的同名文件。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" ".output/$archive"
+          else
+            gh release create "$TAG" ".output/$archive" --verify-tag --title "$TAG" --notes "解压扩展包后，在 Chrome 扩展程序页面开启开发者模式，加载已解压的扩展程序。"
+          fi
