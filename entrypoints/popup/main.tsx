@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Download, RefreshCw, Send } from 'lucide-react'
-import { runInPage, type Command, type Video } from './page'
+import { runInPage, type Command, type Video } from '../../utils/page'
 import './style.css'
 
 const size = (n: number) => (n / 1024 ** 2).toFixed(2) + ' MiB'
@@ -14,8 +14,23 @@ function Popup() {
   const [error, report] = useState('')
   const [ready, enable] = useState(false)
   const [input, edit] = useState('')
+  const [menu, showMenu] = useState<{ url: string; x: number; y: number }>()
   const video = videos[index]
   const busy = task?.status === '下载中'
+
+  useEffect(() => {
+    if (!menu) return
+    const close = () => showMenu(undefined)
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') close() }
+    window.addEventListener('click', close)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('keydown', escape)
+    return () => {
+      window.removeEventListener('click', close)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('keydown', escape)
+    }
+  }, [menu])
 
   async function send(command: Command, value = '') {
     try {
@@ -57,6 +72,12 @@ function Popup() {
     {!ready ? <a className="block rounded-xl bg-sky-600 p-3 text-center font-semibold text-white" href="https://web.telegram.org/k/" target="_blank" rel="noreferrer">打开 Telegram Web K</a> : <>
       {video ? <section aria-label="选择视频" className="max-h-72 space-y-2 overflow-y-auto">
         {videos.map((v,i) => <button key={v.url} aria-pressed={i === index} onClick={() => select(i)}
+          onContextMenu={event => {
+            if (busy || event.shiftKey) return
+            event.preventDefault()
+            select(i)
+            showMenu({url: v.url, x: Math.min(event.clientX, innerWidth - 150), y: Math.min(event.clientY, innerHeight - 52)})
+          }}
           className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white p-2 text-left hover:border-sky-400 aria-pressed:border-sky-500 aria-pressed:bg-sky-50">
           <span className="relative flex h-20 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-900 text-xs text-slate-300">
             {v.preview ? <img alt={v.name + ' 预览'} src={v.preview} className="size-full object-contain"/> : '暂无画面'}
@@ -71,6 +92,8 @@ function Popup() {
           </span>
         </button>)}
       </section> : <p>未识别到 MP4 视频。请播放视频后重新扫描，或手动输入地址。</p>}
+      {menu && !busy && <button autoFocus className="fixed z-10 rounded-xl bg-white px-5 py-3 font-semibold text-sky-700 shadow-lg ring-1 ring-slate-200 hover:bg-sky-50"
+        style={{ left: menu.x, top: menu.y }} onClick={() => send('start', menu.url)}>↓　下载此视频</button>}
       {video && !video.preview && <p className="text-xs text-slate-500">请在网页播放该视频，再点击右上角重新扫描获取画面。</p>}
       {!busy && <details><summary className="text-sky-700">手动输入 stream 地址</summary>
         <form className="mt-2 flex gap-2" onSubmit={e => {e.preventDefault(); void send('scan', input.trim())}}>
