@@ -1,0 +1,4 @@
+@import "tailwindcss";
+body { width: 380px; font-family: system-ui, sans-serif; }
+button, summary { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
